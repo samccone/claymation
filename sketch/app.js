@@ -50,6 +50,11 @@ const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: false, a
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 0.2, 80);
 const set = claySet(scene, { backdrop: 0x9fd3ea, size: 8, back: 2.8, shadowSize: 4.5, light: 'morning' });
+set.key.intensity = 2.35;
+set.fill.intensity = 1.45;
+set.rim.intensity = 1.05;
+set.key.shadow.radius = 6;
+set.key.shadow.normalBias = 0.035;
 setupRenderer(renderer, set);
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
@@ -148,7 +153,7 @@ function resizeCanvas() {
 }
 
 // --- Web Worker (WASM SIMD128) bridge with single-flight coalescing ---
-const worker = new Worker('./sketch/sculpt-worker.js?v=2', { type: 'module' });
+const worker = new Worker('./sketch/sculpt-worker.js?v=3', { type: 'module' });
 let workerBusy = false, workerPending = false, activeStroke = null, reqSeq = 0;
 
 function clearRig() {
