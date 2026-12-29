@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>sketchbook → clay</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M7 28C3 20 7 5 16 4s14 14 9 24q-9 3-18 0z' fill='%23d9472f'/><circle cx='12.500' cy='13' r='4' fill='%23fff'/><circle cx='20' cy='13' r='4' fill='%23fff'/><circle cx='12' cy='13.500' r='2' fill='%23211'/><circle cx='19.500' cy='13.500' r='2' fill='%23211'/></svg>">
+<script type="importmap">
+  { "imports": {
+    "three": "./three-0.162.0/build/three.module.min.js",
+    "three/addons/": "./three-0.162.0/examples/jsm/"
+  } }
+</script>
+<style>
+  :root {
+    --bg: #000;
+    --fg: #ececec;
+    --mid: #8c8c8c;
+    --dim: #4a4a4a;
+    --hair: #242424;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    overscroll-behavior: none;
+  }
+  .app {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh;
+    padding-top: var(--safe-t); padding-bottom: var(--safe-b);
+  }
+  header {
+    height: 46px; flex: 0 0 46px; padding: 0 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .hgroup { display: flex; align-items: center; gap: 4px; }
+  .icon-btn {
+    appearance: none; background: transparent; color: var(--mid);
+    border: 1px solid #2b2b2b; height: 32px; min-width: 34px; padding: 0 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; border-radius: 0;
+  }
+  .icon-btn.on { color: #fff; border-color: #fff; }
+  .icon-btn:active { background: #1c1c1c; color: #fff; }
+  .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
+  .center-readout {
+    display: flex; align-items: center; gap: 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: var(--mid);
+    min-width: 0;
+  }
+  .center-readout strong { color: #fff; font-weight: 500; }
+  .zoom-reset {
+    appearance: none; background: transparent; color: var(--mid);
+    border: 1px solid #262626; padding: 3px 6px; height: 24px;
+    font-family: inherit; font-size: 11px; cursor: pointer;
+  }
+  .zoom-reset.moved { color: #fff; border-color: #666; }
+
+  .stage-wrap {
+    position: relative; flex: 1 1 auto; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 6px; background: #000;
+  }
+  .canvas-box {
+    position: relative; width: 100%; height: 100%;
+    border: 1px solid #2e2e2e; background: #000; overflow: hidden;
+  }
+  #glCanvas, #inkCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none;
+  }
+  #glCanvas { pointer-events: none; }
+  #inkCanvas { z-index: 3; cursor: crosshair; }
+  .hint {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px;
+    pointer-events: none; z-index: 2;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+    color: #555; letter-spacing: 0.03em; text-align: center; padding: 24px;
+    transition: opacity 220ms ease;
+  }
+  .hint small { font-size: 10px; color: #3a3a3a; }
+  .hint.on-sky { color: rgba(22, 34, 44, 0.58); }
+  .hint.on-sky small { color: rgba(22, 34, 44, 0.44); }
+  .hint.gone { opacity: 0; }
+  .corners { position: absolute; inset: 10px; pointer-events: none; z-index: 2; }
+  .corners span { position: absolute; width: 10px; height: 10px; border-color: rgba(255,255,255,0.22); border-style: solid; border-width: 0; }
+  .corners span:nth-child(1) { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+  .corners span:nth-child(2) { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
+  .corners span:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
+  .corners span:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+  .size-preview {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    border: 1px solid rgba(255,255,255,0.85); border-radius: 50%;
+    pointer-events: none; z-index: 5; opacity: 0; transition: opacity 120ms ease;
+  }
+  .size-preview.show { opacity: 1; }
+
+  .dock {
+    flex: 0 0 auto; border-top: 1px solid var(--hair);
+    padding: 8px 8px 10px; display: flex; flex-direction: column; gap: 8px;
+    background: #000;
+  }
+  .tool-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .tool-btn {
+    appearance: none; background: transparent; color: var(--mid);
+    border: 1px solid #2b2b2b; height: 38px; padding: 0;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+    cursor: pointer; border-radius: 0;
+  }
+  .tool-btn.on { color: #fff; border-color: #fff; background: #111; }
+  .tool-btn:active { background: #1c1c1c; }
+
+  .palette-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 4px;
+  }
+  .swatch {
+    width: 30px; height: 30px; border: 1px solid #333; padding: 0; cursor: pointer;
+    border-radius: 50%; flex: 0 0 auto; transition: transform 80ms ease;
+  }
+  .swatch.on { border: 2px solid #fff; transform: scale(1.12); }
+
+  .slider-row {
+    display: flex; align-items: center; gap: 10px; padding: 0 4px; height: 28px;
+  }
+  .lbl {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px;
+    color: var(--mid); flex: 0 0 auto;
+  }
+  input[type="range"].hair-slider {
+    -webkit-appearance: none; appearance: none; flex: 1 1 auto;
+    height: 24px; background: transparent; margin: 0; cursor: pointer;
+  }
+  input[type="range"].hair-slider::-webkit-slider-runnable-track {
+    height: 1px; background: #444;
+  }
+  input[type="range"].hair-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; margin-top: -8.5px;
+    background: #000; border: 1.5px solid #fff; border-radius: 50%;
+  }
+  .depth-group { display: flex; gap: 3px; flex: 0 0 auto; }
+  .depth-btn {
+    appearance: none; background: transparent; color: var(--dim);
+    border: 1px solid #262626; height: 26px; padding: 0 7px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10px;
+    cursor: pointer;
+  }
+  .depth-btn.on { color: #fff; border-color: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="hgroup">
+      <button class="icon-btn" id="undoBtn" title="Undo" disabled>↶</button>
+      <button class="icon-btn" id="redoBtn" title="Redo" disabled>↷</button>
+      <button class="icon-btn" id="clearBtn" title="Clear">×</button>
+    </div>
+    <div class="center-readout">
+      <span id="latText">ready</span>
+      <button class="zoom-reset" id="zoomBtn" title="Reset view">1.0×</button>
+    </div>
+    <div class="hgroup">
+      <button class="icon-btn on" id="skyBtn">sky</button>
+      <button class="icon-btn" id="playBtn">play</button>
+      <button class="icon-btn" id="saveBtn" title="Save PNG">↓</button>
+    </div>
+  </header>
+
+  <div class="stage-wrap">
+    <div class="canvas-box" id="canvasBox">
+      <div class="corners"><span></span><span></span><span></span><span></span></div>
+      <div class="size-preview" id="sizePreview"></div>
+      <div class="hint on-sky" id="hint">
+        <span>draw with one finger → live 3D clay</span>
+        <small>pinch to zoom out · two fingers to pan · two-finger tap to undo</small>
+      </div>
+      <canvas id="glCanvas"></canvas>
+      <canvas id="inkCanvas"></canvas>
+    </div>
+  </div>
+
+  <div class="dock">
+    <div class="tool-grid">
+      <button class="tool-btn on" data-tool="coil">coil</button>
+      <button class="tool-btn" data-tool="blob">blob</button>
+      <button class="tool-btn" data-tool="carve">carve</button>
+      <button class="tool-btn" data-tool="orbit">spin</button>
+    </div>
+
+    <div class="palette-row" id="palette"></div>
+
+    <div class="slider-row">
+      <span class="lbl">size</span>
+      <input type="range" class="hair-slider" id="sizeSlider" min="0.05" max="0.34" step="0.005" value="0.13" />
+      <div class="depth-group" title="Drawing plane depth">
+        <button class="depth-btn" data-depth="-0.38">back</button>
+        <button class="depth-btn on" data-depth="0">mid</button>
+        <button class="depth-btn" data-depth="0.38">front</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="./sketch/app.js"></script>
+</body>
+</html>
